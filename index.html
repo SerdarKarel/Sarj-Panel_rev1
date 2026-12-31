@@ -1,168 +1,473 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="tr">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ESP32 Şarj & Servo Paneli</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bilgisayar Tetikleme</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
-    body { font-family: -apple-system, sans-serif; margin: 16px; background: #111418; color: #eef2f6; }
-    .card { background: #1b2129; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-    button { padding: 10px 14px; border: 0; border-radius: 8px; font-weight: 600; cursor: pointer; }
-    .btn-primary { background: #2d7ff9; color: #fff; }
-    .btn-ok { background: #1f9d55; color: #fff; }
-    .btn-warn { background: #d97706; color: #fff; }
-    .btn-danger { background: #dc2626; color: #fff; }
-    .btn-muted { background: #374151; color: #fff; }
-    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
-    .b-normal { background: #1f3a2c; color: #86efac; }
-    .b-blocked { background: #4a191c; color: #fca5a5; }
-    .b-stale { background: #3b240c; color: #fde68a; }
-    .warn-box { background: #3b240c; border: 1px solid #d97706; color: #fde68a; padding: 10px; border-radius: 8px; margin-top: 10px; display: none; }
-    .kv { margin: 6px 0; font-size: 14px; }
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-inner: #0f172a;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --blue: #3b82f6;
+      --blue-btn: #2d4d82;
+      --green: #1e6b45;
+      --red: #78333a;
+      --badge-bg: #1e293b;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      padding: 14px;
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Üst Başlık */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2px 4px;
+    }
+
+    .header h1 {
+      font-size: 20px;
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: -0.3px;
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--danger);
+    }
+
+    .dot.online { background-color: var(--ok); }
+    .dot.connecting { background-color: var(--warn); }
+
+    /* Kartlar */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Pil Üst Satır */
+    .battery-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .battery-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .battery-icon {
+      width: 44px;
+      height: 22px;
+      border: 2px solid var(--muted);
+      border-radius: 4px;
+      position: relative;
+      padding: 2px;
+    }
+
+    .battery-icon::after {
+      content: "";
+      position: absolute;
+      right: -5px;
+      top: 5px;
+      width: 3px;
+      height: 8px;
+      background: var(--muted);
+      border-radius: 0 2px 2px 0;
+    }
+
+    .battery-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--ok);
+      border-radius: 1px;
+      transition: width 0.3s ease, background-color 0.3s ease;
+    }
+
+    .battery-info .percent {
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+
+    .battery-info .relay-text {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .mode-badge {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* İç Kutu ve Switch */
+    .inner-box {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .inner-box .title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .inner-box .sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    /* Toggle Switch */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 46px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider-toggle {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #334155;
+      transition: 0.2s;
+      border-radius: 26px;
+    }
+
+    .slider-toggle::before {
+      position: absolute;
+      content: "";
+      height: 20px;
+      width: 20px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: 0.2s;
+      border-radius: 50%;
+    }
+
+    input:checked + .slider-toggle {
+      background-color: var(--blue);
+    }
+
+    input:checked + .slider-toggle::before {
+      transform: translateX(20px);
+    }
+
+    /* Şarj Butonları */
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    button {
+      border: none;
+      border-radius: 12px;
+      padding: 13px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-green { background: var(--green); }
+    .btn-red { background: var(--red); }
+    .btn-blue { background: var(--blue-btn); width: 100%; }
+    .btn-dark { background: #334155; width: 100%; }
+
+    /* Servo Kartı */
+    .servo-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .servo-header .title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .servo-header .sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .servo-angle {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--blue);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--blue);
+      cursor: pointer;
+      margin: 4px 0;
+    }
+
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .preset-btn {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      padding: 8px 4px;
+      font-size: 12px;
+      border-radius: 999px;
+      color: var(--text);
+    }
+
+    /* Ayarlar Accordion */
+    .settings-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .settings-body {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 4px;
+    }
+
+    .settings-body.hidden {
+      display: none;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    label.field-label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="password"] {
+      width: 100%;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--blue);
+    }
+
+    /* Kayıt (Log) Kartı */
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .log-header .title {
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .btn-clear {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      padding: 4px 12px;
+      font-size: 11px;
+      border-radius: 999px;
+      color: var(--text);
+    }
+
+    .log-box {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: #cbd5e1;
+      max-height: 160px;
+      overflow-y: auto;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h3>Bağlantı & Durum</h3>
-    <div class="kv">MQTT: <strong id="mqttConn">Bağlanıyor...</strong></div>
-    <div class="kv">PC Durumu: <strong id="pcState">-</strong></div>
-    <div class="kv">Pil: <strong id="batInfo">-</strong> <span id="batAge" style="color:#9ca3af;"></span></div>
-    <div class="kv">Son Durum: <strong id="statusInfo">-</strong></div>
-    <div class="kv">Kilit Durumu: <span id="lockBadge" class="badge b-normal">Normal</span></div>
-    <div id="staleAlert" class="warn-box">
-      10 dk pil verisi alınamadı: ESP32 tarafında yüksek pil kilidi (bloke) kalkmış olmalı. Şarj Aç deneyebilir veya gerekirse Zorla Şarj Aç kullanabilirsiniz.
+  <div class="container">
+    <!-- Üst Başlık -->
+    <div class="header">
+      <h1>Bilgisayar Tetikleme</h1>
+      <div class="status-pill">
+        <span class="dot" id="connDot"></span>
+        <span id="connText">Bağlı değil</span>
+      </div>
     </div>
-  </div>
 
-  <div class="card">
-    <h3>Şarj Kontrolü</h3>
-    <div class="row">
-      <button id="btnChargeOn" class="btn-ok" onclick="sendCmd('charge_on')">Şarj Aç</button>
-      <button class="btn-muted" onclick="sendCmd('charge_off')">Şarj Kapat</button>
-      <button class="btn-warn" onclick="sendAutoOn()">Oto Aç (20/80)</button>
-      <button class="btn-muted" onclick="sendCmd('auto_off')">Oto Kapat</button>
+    <!-- Pil & Şarj Kartı -->
+    <div class="card">
+      <div class="battery-row">
+        <div class="battery-left">
+          <div class="battery-icon">
+            <div class="battery-fill" id="batFill"></div>
+          </div>
+          <div class="battery-info">
+            <div class="percent" id="batPercent">--%</div>
+            <div class="relay-text" id="relayStatus">Röle (GPIO 26): Bilinmiyor</div>
+          </div>
+        </div>
+        <div class="mode-badge" id="modeBadge">Manuel</div>
+      </div>
+
+      <div class="inner-box">
+        <div>
+          <div class="title" id="autoTitle">Otomatik Şarj (20% / 80%)</div>
+          <div class="sub">Eşik altı açar, eşik üstü kapatır</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="autoToggle" />
+          <span class="slider-toggle"></span>
+        </label>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-green" id="btnOn" onclick="sendCharge('ON')">Şarj Aç</button>
+        <button class="btn-red" id="btnOff" onclick="sendCharge('OFF')">Şarj Kapat</button>
+      </div>
     </div>
-    <div class="row">
-      <button class="btn-danger" onclick="sendForceCharge()">Kilidi Aş / Zorla Şarj Aç</button>
+
+    <!-- Servo Açı Kontrolü Kartı -->
+    <div class="card">
+      <div class="servo-header">
+        <div>
+          <div class="title">Servo Açı Kontrolü</div>
+          <div class="sub">GPIO 27 · 40° park / 138° tık / 150° sınır</div>
+        </div>
+        <div class="servo-angle" id="angleDisplay">138°</div>
+      </div>
+
+      <input type="range" id="angleSlider" min="40" max="150" value="138" />
+
+      <div class="preset-row">
+        <button class="preset-btn" onclick="setAngle(40)">40° Park</button>
+        <button class="preset-btn" onclick="setAngle(95)">95°</button>
+        <button class="preset-btn" onclick="setAngle(138)">138° Tık</button>
+        <button class="preset-btn" onclick="setAngle(150)">150°</button>
+      </div>
+
+      <button class="btn-blue" id="btnServoClick" onclick="applyAndClick()">Uygula ve Tıkla</button>
     </div>
-  </div>
 
-  <div class="card">
-    <h3>Servo (40°–150°, Basım 138°)</h3>
-    <div class="row">
-      <button class="btn-primary" onclick="sendCmd('click_at:138')">Tıkla (138°)</button>
-      <button class="btn-muted" onclick="sendCmd('servo_angle:40')">Park (40°)</button>
-      <button class="btn-muted" onclick="sendCmd('servo_angle:138')">Basılı Tut (138°)</button>
-    </div>
-  </div>
+    <!-- Ayarlar Kartı -->
+    <div class="card">
+      <div class="settings-header" onclick="toggleSettings()">
+        <span id="settingsArrow">▼</span>
+        <span>Eşik, Koruma & Bağlantı Ayarları (EMQX WSS)</span>
+      </div>
 
-  <script>
-    const URL_WSS = "wss://q71c142d.aka.eu-central-1.emqxsl.com:8084/mqtt";
-    const STALE_LIMIT_MS = 10 * 60 * 1000;
-
-    const client = mqtt.connect(URL_WSS, {
-      username: "Esp32_Sarj",
-      password: "iDwbSz8jVTcWAJ4",
-      reconnectPeriod: 4000
-    });
-
-    let lastBatteryLocalMs = 0;
-    let lockState = "normal"; // normal | blocked_high | unlocked_stale
-
-    function renderLockUI() {
-      const badge = document.getElementById("lockBadge");
-      const alertBox = document.getElementById("staleAlert");
-      const btnOn = document.getElementById("btnChargeOn");
-
-      badge.className = "badge";
-      if (lockState === "unlocked_stale") {
-        badge.classList.add("b-stale");
-        badge.textContent = "Bloke Kalktı (10 dk Bayat)";
-        alertBox.style.display = "block";
-        btnOn.disabled = false;
-      } else if (lockState === "blocked_high") {
-        badge.classList.add("b-blocked");
-        badge.textContent = "Blokeli (Yüksek Pil)";
-        alertBox.style.display = "none";
-        btnOn.disabled = true;
-      } else {
-        badge.classList.add("b-normal");
-        badge.textContent = "Normal";
-        alertBox.style.display = "none";
-        btnOn.disabled = false;
-      }
-    }
-
-    function updateBatteryAgeLabel() {
-      const el = document.getElementById("batAge");
-      if (!lastBatteryLocalMs) {
-        el.textContent = "";
-        return;
-      }
-      const elapsedMs = Date.now() - lastBatteryLocalMs;
-      const mins = Math.floor(elapsedMs / 60000);
-      el.textContent = `(${mins} dk önce)`;
-
-      if (elapsedMs > STALE_LIMIT_MS && lockState !== "unlocked_stale") {
-        lockState = "unlocked_stale";
-        renderLockUI();
-      }
-    }
-
-    client.on("connect", () => {
-      document.getElementById("mqttConn").textContent = "Bağlı";
-      client.subscribe(["sarj/durum", "sarj/pil", "sarj/pc_state"], { qos: 1 });
-    });
-
-    client.on("offline", () => {
-      document.getElementById("mqttConn").textContent = "Kopuk";
-    });
-
-    client.on("message", (topic, payload) => {
-      const txt = payload.toString().trim();
-
-      if (topic === "sarj/durum") {
-        document.getElementById("statusInfo").textContent = txt;
-        if (txt === "stale_battery_unlocked") {
-          lockState = "unlocked_stale";
-        } else if (txt === "blocked_high_battery") {
-          lockState = "blocked_high";
-        } else if (txt === "charge_on" || txt === "auto_on") {
-          lockState = "normal";
-        }
-        renderLockUI();
-      } else if (topic === "sarj/pc_state") {
-        document.getElementById("pcState").textContent = txt;
-      } else if (topic === "sarj/pil") {
-        lastBatteryLocalMs = Date.now();
-        document.getElementById("batInfo").textContent = txt;
-        if (lockState === "unlocked_stale") {
-          lockState = "normal";
-        }
-        updateBatteryAgeLabel();
-        renderLockUI();
-      }
-    });
-
-    setInterval(updateBatteryAgeLabel, 15000);
-
-    function sendCmd(cmd) {
-      client.publish("sarj/komut", cmd, { qos: 1, retain: false });
-    }
-
-    function sendAutoOn() {
-      sendCmd("auto_on:20:80");
-    }
-
-    function sendForceCharge() {
-      if (confirm("Pil koruma kilidini aşıp şarjı zorla açmak istiyor musunuz?")) {
-        sendCmd("force_charge_on");
-      }
-    }
-
-    renderLockUI();
-  </script>
-</body>
-</html>
+      <div class="settings-body" id="settingsBody">
+        <div class="grid-2">
+          <div>
+            <label class="field-label" for="minThresh">Alt Eşik (Aç %)</label>
+            <input type="number" id="minThresh" min="5" max="95" value="20" />
+          </div>
