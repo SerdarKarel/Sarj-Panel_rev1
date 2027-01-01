@@ -1,168 +1,774 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="tr">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ESP32 Şarj & Servo Paneli</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bilgisayar Tetikleme</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
-    body { font-family: -apple-system, sans-serif; margin: 16px; background: #111418; color: #eef2f6; }
-    .card { background: #1b2129; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-    button { padding: 10px 14px; border: 0; border-radius: 8px; font-weight: 600; cursor: pointer; }
-    .btn-primary { background: #2d7ff9; color: #fff; }
-    .btn-ok { background: #1f9d55; color: #fff; }
-    .btn-warn { background: #d97706; color: #fff; }
-    .btn-danger { background: #dc2626; color: #fff; }
-    .btn-muted { background: #374151; color: #fff; }
-    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
-    .b-normal { background: #1f3a2c; color: #86efac; }
-    .b-blocked { background: #4a191c; color: #fca5a5; }
-    .b-stale { background: #3b240c; color: #fde68a; }
-    .warn-box { background: #3b240c; border: 1px solid #d97706; color: #fde68a; padding: 10px; border-radius: 8px; margin-top: 10px; display: none; }
-    .kv { margin: 6px 0; font-size: 14px; }
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-inner: #0f172a;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --blue: #3b82f6;
+      --blue-btn: #2d4d82;
+      --green: #1e6b45;
+      --red: #78333a;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      padding: 14px;
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2px 4px;
+    }
+
+    .header h1 {
+      font-size: 20px;
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: -0.3px;
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--danger);
+    }
+
+    .dot.online { background-color: var(--ok); }
+    .dot.connecting { background-color: var(--warn); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .battery-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .battery-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .battery-icon {
+      width: 44px;
+      height: 22px;
+      border: 2px solid var(--muted);
+      border-radius: 4px;
+      position: relative;
+      padding: 2px;
+      flex-shrink: 0;
+    }
+
+    .battery-icon::after {
+      content: "";
+      position: absolute;
+      right: -5px;
+      top: 5px;
+      width: 3px;
+      height: 8px;
+      background: var(--muted);
+      border-radius: 0 2px 2px 0;
+    }
+
+    .battery-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--ok);
+      border-radius: 1px;
+      transition: width 0.3s ease, background-color 0.3s ease;
+    }
+
+    .battery-info .percent {
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+
+    .battery-info .relay-text {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .mode-badge {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .inner-box {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .inner-box .title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .inner-box .sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 46px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider-toggle {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #334155;
+      transition: 0.2s;
+      border-radius: 26px;
+    }
+
+    .slider-toggle::before {
+      position: absolute;
+      content: "";
+      height: 20px;
+      width: 20px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: 0.2s;
+      border-radius: 50%;
+    }
+
+    input:checked + .slider-toggle {
+      background-color: var(--blue);
+    }
+
+    input:checked + .slider-toggle::before {
+      transform: translateX(20px);
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    button {
+      border: none;
+      border-radius: 12px;
+      padding: 13px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-green { background: var(--green); }
+    .btn-red { background: var(--red); }
+    .btn-blue { background: var(--blue-btn); width: 100%; }
+    .btn-dark { background: #334155; width: 100%; }
+
+    .servo-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .servo-header .title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .servo-header .sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .servo-angle {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--blue);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--blue);
+      cursor: pointer;
+      margin: 4px 0;
+    }
+
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .preset-btn {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      padding: 8px 4px;
+      font-size: 12px;
+      border-radius: 999px;
+      color: var(--text);
+    }
+
+    .settings-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .settings-body {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 4px;
+    }
+
+    .settings-body.hidden {
+      display: none;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    label.field-label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="password"] {
+      width: 100%;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--blue);
+    }
+
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .log-header .title {
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .btn-clear {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      padding: 4px 12px;
+      font-size: 11px;
+      border-radius: 999px;
+      color: var(--text);
+    }
+
+    .log-box {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: #cbd5e1;
+      max-height: 160px;
+      overflow-y: auto;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h3>Bağlantı & Durum</h3>
-    <div class="kv">MQTT: <strong id="mqttConn">Bağlanıyor...</strong></div>
-    <div class="kv">PC Durumu: <strong id="pcState">-</strong></div>
-    <div class="kv">Pil: <strong id="batInfo">-</strong> <span id="batAge" style="color:#9ca3af;"></span></div>
-    <div class="kv">Son Durum: <strong id="statusInfo">-</strong></div>
-    <div class="kv">Kilit Durumu: <span id="lockBadge" class="badge b-normal">Normal</span></div>
-    <div id="staleAlert" class="warn-box">
-      10 dk pil verisi alınamadı: ESP32 tarafında yüksek pil kilidi (bloke) kalkmış olmalı. Şarj Aç deneyebilir veya gerekirse Zorla Şarj Aç kullanabilirsiniz.
+  <div class="container">
+    <div class="header">
+      <h1>Bilgisayar Tetikleme</h1>
+      <div class="status-pill">
+        <span class="dot" id="connDot"></span>
+        <span id="connText">Bağlı değil</span>
+      </div>
     </div>
-  </div>
 
-  <div class="card">
-    <h3>Şarj Kontrolü</h3>
-    <div class="row">
-      <button id="btnChargeOn" class="btn-ok" onclick="sendCmd('charge_on')">Şarj Aç</button>
-      <button class="btn-muted" onclick="sendCmd('charge_off')">Şarj Kapat</button>
-      <button class="btn-warn" onclick="sendAutoOn()">Oto Aç (20/80)</button>
-      <button class="btn-muted" onclick="sendCmd('auto_off')">Oto Kapat</button>
-    </div>
-    <div class="row">
-      <button class="btn-danger" onclick="sendForceCharge()">Kilidi Aş / Zorla Şarj Aç</button>
-    </div>
-  </div>
+    <div class="card">
+      <div class="battery-row">
+        <div class="battery-left">
+          <div class="battery-icon">
+            <div class="battery-fill" id="batFill"></div>
+          </div>
+          <div class="battery-info">
+            <div class="percent" id="batPercent">--%</div>
+            <div class="relay-text" id="relayStatus">Röle (GPIO 26): Bilinmiyor · PC: ?</div>
+          </div>
+        </div>
+        <div class="mode-badge" id="modeBadge">Manuel</div>
+      </div>
 
-  <div class="card">
-    <h3>Servo (40°–150°, Basım 142°)</h3>
-    <div class="row">
-      <button class="btn-primary" onclick="sendCmd('click_at:142')">Tıkla (142°)</button>
-      <button class="btn-muted" onclick="sendCmd('servo_angle:40')">Park (40°)</button>
-      <button class="btn-muted" onclick="sendCmd('servo_angle:142')">Basılı Tut (142°)</button>
+      <div class="inner-box">
+        <div>
+          <div class="title" id="autoTitle">Otomatik Şarj (20% / 80%)</div>
+          <div class="sub">Eşik altı açar, eşik üstü kapatır</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="autoToggle" />
+          <span class="slider-toggle"></span>
+        </label>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-green" id="btnOn" onclick="sendCharge('ON')">Şarj Aç</button>
+        <button class="btn-red" id="btnOff" onclick="sendCharge('OFF')">Şarj Kapat</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="servo-header">
+        <div>
+          <div class="title">Servo Açı Kontrolü</div>
+          <div class="sub">GPIO 27 · 40° park / 138° tık / 150° sınır</div>
+        </div>
+        <div class="servo-angle" id="angleDisplay">138°</div>
+      </div>
+
+      <input type="range" id="angleSlider" min="40" max="150" value="138" />
+
+      <div class="preset-row">
+        <button class="preset-btn" onclick="setAngle(40)">40° Park</button>
+        <button class="preset-btn" onclick="setAngle(95)">95°</button>
+        <button class="preset-btn" onclick="setAngle(138)">138° Tık</button>
+        <button class="preset-btn" onclick="setAngle(150)">150°</button>
+      </div>
+
+      <button class="btn-blue" id="btnServoClick" onclick="applyAndClick()">Uygula ve Tıkla</button>
+    </div>
+
+    <div class="card">
+      <div class="settings-header" onclick="toggleSettings()">
+        <span id="settingsArrow">▼</span>
+        <span>Eşik, Koruma & Bağlantı Ayarları (EMQX WSS)</span>
+      </div>
+
+      <div class="settings-body" id="settingsBody">
+        <div class="grid-2">
+          <div>
+            <label class="field-label" for="minThresh">Alt Eşik (Aç %)</label>
+            <input type="number" id="minThresh" min="5" max="95" value="20" />
+          </div>
+          <div>
+            <label class="field-label" for="maxThresh">Üst Eşik (Kapat %)</label>
+            <input type="number" id="maxThresh" min="10" max="100" value="80" />
+          </div>
+        </div>
+
+        <div class="inner-box">
+          <div>
+            <div class="title" id="lockTitle">%20 Altı Kapatma Kilidi</div>
+            <div class="sub" id="lockSub">10 dk veri gelmezse veya PC offline ise kilit kalkar</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="lockToggle" />
+            <span class="slider-toggle"></span>
+          </label>
+        </div>
+
+        <input type="text" id="mqttHost" placeholder="EMQX Host" value="q71c142d.aka.eu-central-1.emqxsl.com" />
+        <input type="number" id="mqttPort" placeholder="WSS Port" value="8084" />
+        <input type="text" id="mqttUser" placeholder="Kullanıcı Adı" value="Esp32_Sarj" />
+        <input type="password" id="mqttPass" placeholder="Şifre (tarayıcıda saklanır)" />
+
+        <button class="btn-dark" onclick="connectMQTT()">Bağlan / Yeniden Bağlan</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="log-header">
+        <div class="title">Kayıt</div>
+        <button class="btn-clear" onclick="clearLog()">Temizle</button>
+      </div>
+      <div class="log-box" id="logBox">Hazır. Bağlantı bilgilerini girip Bağlan'a basın.</div>
     </div>
   </div>
 
   <script>
-    const URL_WSS = "wss://q71c142d.aka.eu-central-1.emqxsl.com:8084/mqtt";
-    const STALE_LIMIT_MS = 10 * 60 * 1000;
+    const TOPIC_CMD = "sarj/komut";
+    const TOPIC_STATUS = "sarj/durum";
+    const TOPIC_BAT = "sarj/pil";
+    const TOPIC_PC_STATE = "sarj/pc_state";
+    const STALE_MS = 10 * 60 * 1000;
 
-    const client = mqtt.connect(URL_WSS, {
-      username: "Esp32_Sarj",
-      password: "iDwbSz8jVTcWAJ4",
-      reconnectPeriod: 4000
-    });
+    let client = null;
+    let lastBattery = null;
+    let lastBatteryTs = 0;
+    let pcState = "unknown";
+    let relayState = "Bilinmiyor";
+    let staleLogged = false;
 
-    let lastBatteryLocalMs = 0;
-    let lockState = "normal"; // normal | blocked_high | unlocked_stale
+    const connDot = document.getElementById("connDot");
+    const connText = document.getElementById("connText");
+    const batFill = document.getElementById("batFill");
+    const batPercent = document.getElementById("batPercent");
+    const relayStatus = document.getElementById("relayStatus");
+    const modeBadge = document.getElementById("modeBadge");
+    const autoToggle = document.getElementById("autoToggle");
+    const autoTitle = document.getElementById("autoTitle");
+    const btnOff = document.getElementById("btnOff");
+    const angleSlider = document.getElementById("angleSlider");
+    const angleDisplay = document.getElementById("angleDisplay");
+    const minThresh = document.getElementById("minThresh");
+    const maxThresh = document.getElementById("maxThresh");
+    const lockToggle = document.getElementById("lockToggle");
+    const lockTitle = document.getElementById("lockTitle");
+    const lockSub = document.getElementById("lockSub");
+    const mqttHost = document.getElementById("mqttHost");
+    const mqttPort = document.getElementById("mqttPort");
+    const mqttUser = document.getElementById("mqttUser");
+    const mqttPass = document.getElementById("mqttPass");
+    const logBox = document.getElementById("logBox");
 
-    function renderLockUI() {
-      const badge = document.getElementById("lockBadge");
-      const alertBox = document.getElementById("staleAlert");
-      const btnOn = document.getElementById("btnChargeOn");
+    function log(msg) {
+      const t = new Date().toTimeString().split(" ")[0];
+      const line = `[${t}] ${msg}`;
+      logBox.textContent = logBox.textContent.startsWith("Hazır.") ? line : logBox.textContent + "\n" + line;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
 
-      badge.className = "badge";
-      if (lockState === "unlocked_stale") {
-        badge.classList.add("b-stale");
-        badge.textContent = "Bloke Kalktı (10 dk Bayat)";
-        alertBox.style.display = "block";
-        btnOn.disabled = false;
-      } else if (lockState === "blocked_high") {
-        badge.classList.add("b-blocked");
-        badge.textContent = "Blokeli (Yüksek Pil)";
-        alertBox.style.display = "none";
-        btnOn.disabled = true;
+    function clearLog() {
+      logBox.textContent = "Kayıt temizlendi.";
+    }
+
+    function loadSettings() {
+      const keys = ["mqttHost", "mqttPort", "mqttUser", "mqttPass", "minThresh", "maxThresh", "lockToggle", "autoToggle", "angleSlider"];
+      keys.forEach((k) => {
+        const val = localStorage.getItem("sarj_" + k);
+        if (val !== null) {
+          const el = document.getElementById(k);
+          if (el.type === "checkbox") el.checked = val === "true";
+          else el.value = val;
+        }
+      });
+      angleDisplay.textContent = angleSlider.value + "°";
+      updateLabels();
+    }
+
+    function saveSettings() {
+      localStorage.setItem("sarj_mqttHost", mqttHost.value.trim());
+      localStorage.setItem("sarj_mqttPort", mqttPort.value.trim());
+      localStorage.setItem("sarj_mqttUser", mqttUser.value.trim());
+      localStorage.setItem("sarj_mqttPass", mqttPass.value);
+      localStorage.setItem("sarj_minThresh", minThresh.value);
+      localStorage.setItem("sarj_maxThresh", maxThresh.value);
+      localStorage.setItem("sarj_lockToggle", lockToggle.checked);
+      localStorage.setItem("sarj_autoToggle", autoToggle.checked);
+      localStorage.setItem("sarj_angleSlider", angleSlider.value);
+    }
+
+    function isBatteryFresh() {
+      if (lastBattery === null || lastBatteryTs === 0) return false;
+      if (pcState === "offline") return false;
+      return (Date.now() - lastBatteryTs) < STALE_MS;
+    }
+
+    function updateRelayText() {
+      const pcLabel = pcState === "online" ? "PC: online" : (pcState === "offline" ? "PC: offline" : "PC: ?");
+      const staleLabel = (lastBattery !== null && !isBatteryFresh()) ? " · bayat" : "";
+      relayStatus.textContent = `Röle (GPIO 26): ${relayState} · ${pcLabel}${staleLabel}`;
+    }
+
+    function evaluateLock() {
+      const minV = Number(minThresh.value) || 20;
+      const fresh = isBatteryFresh();
+
+      if (lockToggle.checked && fresh && lastBattery <= minV) {
+        btnOff.disabled = true;
+        lockSub.textContent = `Aktif: Pil %${lastBattery} (<= %${minV}), kapatma kilitli`;
       } else {
-        badge.classList.add("b-normal");
-        badge.textContent = "Normal";
-        alertBox.style.display = "none";
-        btnOn.disabled = false;
+        btnOff.disabled = false;
+        if (lockToggle.checked && lastBattery !== null && !fresh) {
+          lockSub.textContent = "10 dk bayat veri veya PC offline — kilit kaldırıldı";
+        } else {
+          lockSub.textContent = "10 dk veri gelmezse veya PC offline ise kilit kalkar";
+        }
+      }
+
+      if (lastBattery !== null && !fresh && !staleLogged) {
+        staleLogged = true;
+        log("Uyarı: Pil verisi 10 dk'dır güncellenmedi veya PC offline. Kapatma kilidi kaldırıldı.");
+      }
+      updateRelayText();
+    }
+
+    function updateLabels() {
+      const minV = Number(minThresh.value) || 20;
+      const maxV = Number(maxThresh.value) || 80;
+      autoTitle.textContent = `Otomatik Şarj (${minV}% / ${maxV}%)`;
+      lockTitle.textContent = `%${minV} Altı Kapatma Kilidi`;
+      modeBadge.textContent = autoToggle.checked ? "Otomatik" : "Manuel";
+      evaluateLock();
+    }
+
+    function updateBatteryUI(val) {
+      lastBattery = Math.max(0, Math.min(100, Number(val)));
+      lastBatteryTs = Date.now();
+      staleLogged = false;
+      batPercent.textContent = `${lastBattery}%`;
+      batFill.style.width = `${lastBattery}%`;
+
+      if (lastBattery <= 20) batFill.style.backgroundColor = "var(--danger)";
+      else if (lastBattery <= 45) batFill.style.backgroundColor = "var(--warn)";
+      else batFill.style.backgroundColor = "var(--ok)";
+
+      evaluateLock();
+      checkAutoCharge();
+    }
+
+    function checkAutoCharge() {
+      if (!autoToggle.checked || !isBatteryFresh() || !client || !client.connected) return;
+      const minV = Number(minThresh.value) || 20;
+      const maxV = Number(maxThresh.value) || 80;
+
+      if (lastBattery <= minV && relayState !== "AÇIK") {
+        log(`Otomatik: Pil %${lastBattery} <= %${minV}, Şarj Aç gönderiliyor.`);
+        publishCmd("ON");
+      } else if (lastBattery >= maxV && relayState !== "KAPALI") {
+        log(`Otomatik: Pil %${lastBattery} >= %${maxV}, Şarj Kapat gönderiliyor.`);
+        publishCmd("OFF");
       }
     }
 
-    function updateBatteryAgeLabel() {
-      const el = document.getElementById("batAge");
-      if (!lastBatteryLocalMs) {
-        el.textContent = "";
+    angleSlider.addEventListener("input", () => {
+      angleDisplay.textContent = angleSlider.value + "°";
+    });
+    angleSlider.addEventListener("change", saveSettings);
+
+    function setAngle(val) {
+      angleSlider.value = val;
+      angleDisplay.textContent = val + "°";
+      saveSettings();
+    }
+
+    [minThresh, maxThresh, lockToggle, autoToggle].forEach((el) => {
+      el.addEventListener("change", () => {
+        saveSettings();
+        updateLabels();
+        if (el === autoToggle && autoToggle.checked) checkAutoCharge();
+      });
+    });
+
+    function toggleSettings() {
+      const body = document.getElementById("settingsBody");
+      const arrow = document.getElementById("settingsArrow");
+      body.classList.toggle("hidden");
+      arrow.textContent = body.classList.contains("hidden") ? "▶" : "▼";
+    }
+
+    function setConnState(state, text) {
+      connDot.className = "dot " + state;
+      connText.textContent = text;
+    }
+
+    function connectMQTT() {
+      saveSettings();
+      const host = mqttHost.value.trim();
+      const port = mqttPort.value.trim() || "8084";
+      const username = mqttUser.value.trim();
+      const password = mqttPass.value;
+
+      if (!host) {
+        log("Hata: Broker adresi boş olamaz.");
         return;
       }
-      const elapsedMs = Date.now() - lastBatteryLocalMs;
-      const mins = Math.floor(elapsedMs / 60000);
-      el.textContent = `(${mins} dk önce)`;
 
-      if (elapsedMs > STALE_LIMIT_MS && lockState !== "unlocked_stale") {
-        lockState = "unlocked_stale";
-        renderLockUI();
+      if (client) {
+        try { client.end(true); } catch (e) {}
       }
-    }
 
-    client.on("connect", () => {
-      document.getElementById("mqttConn").textContent = "Bağlı";
-      client.subscribe(["sarj/durum", "sarj/pil", "sarj/pc_state"], { qos: 1 });
-    });
+      const url = `wss://${host}:${port}/mqtt`;
+      const clientId = "ios_panel_" + Math.random().toString(16).slice(2, 10);
 
-    client.on("offline", () => {
-      document.getElementById("mqttConn").textContent = "Kopuk";
-    });
+      setConnState("connecting", "Bağlanıyor...");
+      log(`Bağlanılıyor: ${url}`);
 
-    client.on("message", (topic, payload) => {
-      const txt = payload.toString().trim();
+      client = mqtt.connect(url, {
+        clientId,
+        username,
+        password,
+        clean: true,
+        reconnectPeriod: 5000,
+        connectTimeout: 10000
+      });
 
-      if (topic === "sarj/durum") {
-        document.getElementById("statusInfo").textContent = txt;
-        if (txt === "stale_battery_unlocked") {
-          lockState = "unlocked_stale";
-        } else if (txt === "blocked_high_battery") {
-          lockState = "blocked_high";
-        } else if (txt === "charge_on" || txt === "auto_on") {
-          lockState = "normal";
+      client.on("connect", () => {
+        setConnState("online", "Bağlı");
+        log("EMQX Cloud bağlantısı kuruldu.");
+        client.subscribe([TOPIC_STATUS, TOPIC_BAT, TOPIC_PC_STATE], (err) => {
+          if (err) log("Abonelik hatası: " + err.message);
+          else log("Konulara abone olundu: durum, pil, pc_state");
+        });
+      });
+
+      client.on("reconnect", () => setConnState("connecting", "Yeniden bağlanıyor..."));
+      client.on("offline", () => setConnState("", "Çevrimdışı"));
+      client.on("error", (err) => log("MQTT Hatası: " + err.message));
+
+      client.on("message", (topic, payload) => {
+        const msg = payload.toString().trim();
+
+        if (topic === TOPIC_STATUS) {
+          const u = msg.toUpperCase();
+          if (u.includes("ON") || u.includes("ACIK")) relayState = "AÇIK";
+          else if (u.includes("OFF") || u.includes("KAPALI")) relayState = "KAPALI";
+          else relayState = msg;
+          updateRelayText();
+          log(`Durum: ${msg}`);
+        } else if (topic === TOPIC_BAT) {
+          const num = parseFloat(msg.replace("%", ""));
+          if (!isNaN(num)) {
+            updateBatteryUI(num);
+            log(`Pil güncellendi: %${num}`);
+          } else {
+            log(`Pil (ham): ${msg}`);
+          }
+        } else if (topic === TOPIC_PC_STATE) {
+          pcState = msg.toLowerCase();
+          log(`PC durumu: ${pcState}`);
+          if (pcState === "online") staleLogged = false;
+          evaluateLock();
         }
-        renderLockUI();
-      } else if (topic === "sarj/pc_state") {
-        document.getElementById("pcState").textContent = txt;
-      } else if (topic === "sarj/pil") {
-        lastBatteryLocalMs = Date.now();
-        document.getElementById("batInfo").textContent = txt;
-        if (lockState === "unlocked_stale") {
-          lockState = "normal";
-        }
-        updateBatteryAgeLabel();
-        renderLockUI();
+      });
+    }
+
+    function publishCmd(cmd) {
+      if (!client || !client.connected) {
+        log("Hata: MQTT bağlı değil.");
+        return;
       }
-    });
-
-    setInterval(updateBatteryAgeLabel, 15000);
-
-    function sendCmd(cmd) {
-      client.publish("sarj/komut", cmd, { qos: 1, retain: false });
+      client.publish(TOPIC_CMD, cmd);
+      log(`Komut gönderildi → ${cmd}`);
     }
 
-    function sendAutoOn() {
-      sendCmd("auto_on:20:80");
-    }
-
-    function sendForceCharge() {
-      if (confirm("Pil koruma kilidini aşıp şarjı zorla açmak istiyor musunuz?")) {
-        sendCmd("force_charge_on");
+    function sendCharge(action) {
+      if (action === "OFF" && btnOff.disabled) {
+        log("Kapatma engellendi: Alt eşik kilidi aktif.");
+        return;
       }
+      publishCmd(action);
     }
 
-    renderLockUI();
+    function applyAndClick() {
+      publishCmd(`servo:${angleSlider.value}`);
+    }
+
+    setInterval(evaluateLock, 15000);
+    loadSettings();
+    if (mqttHost.value && mqttUser.value && mqttPass.value) {
+      connectMQTT();
+    }
   </script>
 </body>
 </html>
